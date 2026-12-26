@@ -1,0 +1,1297 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Monitor Produksi Es Batu & Analitik Freezer</title>
+    <meta name="theme-color" content="#0f172a">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Inter', 'sans-serif'] }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #f1f5f9; }
+        @keyframes pulseBorder {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(225, 29, 72, 0.45); }
+            50% { box-shadow: 0 0 0 8px rgba(225, 29, 72, 0); }
+        }
+        .animate-anomaly { animation: pulseBorder 2s infinite; }
+        @keyframes slideUp {
+            from { transform: translateY(16px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+        .toast-enter { animation: slideUp 0.25s ease-out forwards; }
+    </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col">
+
+    <!-- ==================== HEADER ==================== -->
+    <header class="sticky top-0 z-20 bg-slate-900 text-white shadow-lg">
+        <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0">
+                <div class="w-10 h-10 rounded-xl bg-sky-500 text-white flex items-center justify-center shrink-0 shadow-md shadow-sky-500/30">
+                    <i data-lucide="snowflake" class="w-5 h-5"></i>
+                </div>
+                <div class="min-w-0">
+                    <h1 class="text-base sm:text-lg font-extrabold tracking-tight truncate">Monitor Produksi Es Batu</h1>
+                    <p class="text-[11px] text-slate-300 truncate">Analitik Waktu Beku, Deteksi Anomali & Alert Panen</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <button id="btn-header-notif" type="button" onclick="requestBrowserNotification()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold flex items-center gap-1.5 transition">
+                    <i data-lucide="bell" class="w-3.5 h-3.5 text-amber-400"></i>
+                    <span id="header-notif-label" class="hidden sm:inline">Aktifkan Notif</span>
+                </button>
+                <button type="button" onclick="exportLogsCSV()" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5 transition">
+                    <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                    <span class="hidden sm:inline">Export CSV</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Tabs -->
+        <div class="max-w-7xl mx-auto px-4 flex gap-1 overflow-x-auto pb-0 border-t border-slate-800/80">
+            <button type="button" onclick="switchTab('monitor')" data-tab="monitor" class="tab-btn px-4 py-2.5 text-xs sm:text-sm font-semibold border-b-2 transition whitespace-nowrap flex items-center gap-1.5">
+                <i data-lucide="layout-grid" class="w-4 h-4"></i> Monitor Freezer
+            </button>
+            <button type="button" onclick="switchTab('analytics')" data-tab="analytics" class="tab-btn px-4 py-2.5 text-xs sm:text-sm font-semibold border-b-2 transition whitespace-nowrap flex items-center gap-1.5">
+                <i data-lucide="bar-chart-3" class="w-4 h-4"></i> Analitik & Riwayat
+            </button>
+            <button type="button" onclick="switchTab('settings')" data-tab="settings" class="tab-btn px-4 py-2.5 text-xs sm:text-sm font-semibold border-b-2 transition whitespace-nowrap flex items-center gap-1.5">
+                <i data-lucide="settings" class="w-4 h-4"></i> Pengaturan
+            </button>
+        </div>
+    </header>
+
+    <!-- ==================== MAIN CONTENT ==================== -->
+    <main id="main-content" class="flex-1 max-w-7xl w-full mx-auto p-4 space-y-5 pb-12">
+        <!-- Rendered by JS -->
+    </main>
+
+    <!-- ==================== DETAIL / EDIT MODAL ==================== -->
+    <div id="modal-overlay" class="fixed inset-0 z-40 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
+            <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+                <h3 id="modal-title" class="font-bold text-slate-900 text-base">Detail Freezer</h3>
+                <button type="button" onclick="closeModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <div id="modal-body" class="p-5 max-h-[80vh] overflow-y-auto space-y-4"></div>
+        </div>
+    </div>
+
+    <!-- ==================== OVERDUE TARGET POP-UP ALERT ==================== -->
+    <div id="alert-modal-overlay" class="fixed inset-0 z-50 hidden bg-rose-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl shadow-2xl w-full max-w-lg overflow-hidden border-2 border-rose-500">
+            <div class="bg-gradient-to-r from-rose-600 to-red-600 px-5 py-4 text-white flex items-center gap-3">
+                <div class="w-11 h-11 rounded-2xl bg-white/20 flex items-center justify-center shrink-0 animate-bounce">
+                    <i data-lucide="bell-ring" class="w-6 h-6"></i>
+                </div>
+                <div>
+                    <h3 class="font-extrabold text-base sm:text-lg leading-tight">Waktunya Panen Es Batu!</h3>
+                    <p class="text-xs text-rose-100">Freezer berikut telah melewati target maksimal pembekuan.</p>
+                </div>
+            </div>
+            <div id="alert-modal-list" class="p-4 max-h-64 overflow-y-auto space-y-2.5 bg-rose-50/40"></div>
+            <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                <button type="button" onclick="snoozeAlerts(15)" class="px-3.5 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-bold flex items-center gap-1.5">
+                    <i data-lucide="clock" class="w-3.5 h-3.5"></i> Tunda 15 Menit
+                </button>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="toggleAlarmSound()" id="btn-alert-sound" class="px-3 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-800 text-xs font-bold flex items-center gap-1">
+                        <i data-lucide="volume-2" class="w-3.5 h-3.5"></i> Suara: ON
+                    </button>
+                    <button type="button" onclick="closeAlertModal()" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold">
+                        Mengerti
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== TOAST CONTAINER ==================== -->
+    <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- ==================== APPLICATION SCRIPT ==================== -->
+    <script>
+        const STORAGE_KEY = 'monitor_freezer_es_batu_v3';
+        const MIN_MS = 60 * 1000;
+        const HOUR_MS = 60 * MIN_MS;
+
+        let activeTab = 'monitor';
+        let activeFilter = 'all';
+        let analyticsUnitFilter = 'all';
+        let analyticsSearchQuery = '';
+        let snoozeUntilTs = 0;
+        let notifiedBrowserIds = new Set();
+        let audioCtx = null;
+        let swRegistration = null;
+        let alarmInterval = null;
+
+        /* ==================== SEED & STATE ==================== */
+        function createInitialState() {
+            const freezers = [];
+            const logs = [];
+
+            for (let i = 1; i <= 20; i++) {
+                const code = `F-${String(i).padStart(2, '0')}`;
+                freezers.push({
+                    id: i,
+                    name: code,
+                    status: 'Kosong',
+                    capacityKg: 75,
+                    customTargetHours: null,
+                    startTime: null,
+                    readyTime: null,
+                    note: ''
+                });
+            }
+
+            return {
+                settings: {
+                    unitCount: 20,
+                    globalTargetHours: 8,
+                    anomalyThresholdPct: 20,
+                    alarmSound: true,
+                    supabaseUrl: 'https://gwbyhtaozqrllvtfyxac.supabase.co',
+                    supabaseAnonKey: 'sb_publishable_toZPMu2WzSrfagycyCw37Q_-6MlgU7s',
+                    supabaseStoreId: 'toko-setia',
+                    supabaseProductName: 'Es Batu'
+                },
+                freezers,
+                logs
+            };
+        }
+
+        function loadState() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (!raw) return createInitialState();
+                const parsed = JSON.parse(raw);
+                if (!parsed || !Array.isArray(parsed.freezers) || !parsed.settings) {
+                    return createInitialState();
+                }
+                return parsed;
+            } catch (e) {
+                return createInitialState();
+            }
+        }
+
+        let appState = loadState();
+
+        function saveState() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+            } catch (e) {
+                showToast('Gagal menyimpan data lokal', 'error');
+            }
+        }
+
+        /* ==================== ANALYTICS HELPERS ==================== */
+        function getFreezerTargetHours(f) {
+            return (f.customTargetHours && f.customTargetHours > 0)
+                ? Number(f.customTargetHours)
+                : Number(appState.settings.globalTargetHours || 8);
+        }
+
+        function getGlobalAvgMinutes() {
+            if (!appState.logs.length) return 390; // default 6.5 jam
+            const sum = appState.logs.reduce((acc, l) => acc + l.durationMin, 0);
+            return Math.round(sum / appState.logs.length);
+        }
+
+        function getFreezerAvgMinutes(freezerId) {
+            const fLogs = appState.logs.filter(l => l.freezerId === freezerId);
+            if (!fLogs.length) return null;
+            const sum = fLogs.reduce((acc, l) => acc + l.durationMin, 0);
+            return Math.round(sum / fLogs.length);
+        }
+
+        function getAnomalyLimitMinutes() {
+            const globalAvg = getGlobalAvgMinutes();
+            const pct = Number(appState.settings.anomalyThresholdPct || 20);
+            return Math.round(globalAvg * (1 + pct / 100));
+        }
+
+        function isFreezerAnomalous(f) {
+            const limitMin = getAnomalyLimitMinutes();
+            const avgMin = getFreezerAvgMinutes(f.id);
+            if (avgMin !== null && avgMin > limitMin) return true;
+            if (f.status === 'Proses Beku' && f.startTime) {
+                const elapsedMin = (Date.now() - f.startTime) / MIN_MS;
+                if (elapsedMin > limitMin) return true;
+            }
+            return false;
+        }
+
+        function isFreezerOverdue(f) {
+            if (f.status !== 'Proses Beku' || !f.startTime) return false;
+            const targetMs = getFreezerTargetHours(f) * HOUR_MS;
+            return (Date.now() - f.startTime) >= targetMs;
+        }
+
+        function formatDuration(minutes) {
+            const m = Math.max(0, Math.round(minutes));
+            const h = Math.floor(m / 60);
+            const rem = m % 60;
+            if (h === 0) return `${rem} mnt`;
+            return `${h}j ${String(rem).padStart(2, '0')}m`;
+        }
+
+        function formatClock(ms) {
+            const totalSec = Math.max(0, Math.floor(ms / 1000));
+            const h = Math.floor(totalSec / 3600);
+            const m = Math.floor((totalSec % 3600) / 60);
+            const s = totalSec % 60;
+            return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+        }
+
+        function formatDateTime(ts) {
+            if (!ts) return '-';
+            return new Date(ts).toLocaleString('id-ID', {
+                day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit'
+            });
+        }
+
+        /* ==================== AUDIO & PUSH NOTIFICATION ==================== */
+        function playAlarmBeep() {
+            if (!appState.settings.alarmSound) return;
+            try {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (!AudioCtx) return;
+                if (!audioCtx) audioCtx = new AudioCtx();
+                if (audioCtx.state === 'suspended') audioCtx.resume();
+
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(880, audioCtx.currentTime);
+                gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.45);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.45);
+            } catch (e) {
+                console.warn('Audio tidak dapat diputar:', e);
+            }
+        }
+
+        function testAlarmSound() {
+            playAlarmBeep();
+            showToast('Suara alarm tes diputar');
+        }
+
+        function toggleAlarmSound() {
+            appState.settings.alarmSound = !appState.settings.alarmSound;
+            saveState();
+            const btn = document.getElementById('btn-alert-sound');
+            if (btn) {
+                btn.innerHTML = `<i data-lucide="${appState.settings.alarmSound ? 'volume-2' : 'volume-x'}" class="w-3.5 h-3.5"></i> Suara: ${appState.settings.alarmSound ? 'ON' : 'OFF'}`;
+                lucide.createIcons();
+            }
+            showToast(`Suara alarm ${appState.settings.alarmSound ? 'diaktifkan' : 'dimatikan'}`);
+        }
+
+        function updateNotifButtonUI() {
+            const label = document.getElementById('header-notif-label');
+            if (!label) return;
+            if (!('Notification' in window)) {
+                label.textContent = 'Notif N/A';
+            } else if (Notification.permission === 'granted') {
+                label.textContent = 'Notif Aktif';
+            } else {
+                label.textContent = 'Aktifkan Notif';
+            }
+        }
+
+        function initPushServiceWorker() {
+            if (!('serviceWorker' in navigator)) return;
+            const isLocalOrHttps = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+            if (!isLocalOrHttps) return;
+            try {
+                const swCode = `
+                    self.addEventListener('install', () => self.skipWaiting());
+                    self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+                    self.addEventListener('notificationclick', (event) => {
+                        event.notification.close();
+                        event.waitUntil(
+                            self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+                                if (clients.length > 0) return clients[0].focus();
+                                return self.clients.openWindow('/');
+                            })
+                        );
+                    });
+                `;
+                const blob = new Blob([swCode], { type: 'application/javascript' });
+                const swUrl = URL.createObjectURL(blob);
+                navigator.serviceWorker.register(swUrl).then(reg => {
+                    swRegistration = reg;
+                }).catch(() => {});
+            } catch (e) {
+                console.warn('Service Worker skip:', e);
+            }
+        }
+
+        function showPushNotification(title, options = {}) {
+            if (!('Notification' in window) || Notification.permission !== 'granted') return;
+            const notifOptions = {
+                body: options.body || '',
+                tag: options.tag || ('freezer-alert-' + Date.now()),
+                renotify: true,
+                requireInteraction: options.requireInteraction || false,
+                vibrate: [200, 100, 200]
+            };
+            const fallbackNotify = () => {
+                try {
+                    new Notification(title, notifOptions);
+                } catch (err) {
+                    console.warn('Notification fallback blocked:', err);
+                }
+            };
+            if (swRegistration && swRegistration.showNotification) {
+                swRegistration.showNotification(title, notifOptions).catch(fallbackNotify);
+            } else {
+                fallbackNotify();
+            }
+        }
+
+        function requestBrowserNotification() {
+            if (!('Notification' in window)) {
+                showToast('Browser ini tidak mendukung Push Notification', 'warning');
+                return;
+            }
+            try {
+                Notification.requestPermission().then(perm => {
+                    updateNotifButtonUI();
+                    if (perm === 'granted') {
+                        showToast('Push Notification berhasil diaktifkan!');
+                        showPushNotification('Monitor Es Batu Aktif', {
+                            body: 'Anda akan menerima notifikasi saat freezer melewati target panen.',
+                            tag: 'monitor-es-batu-welcome'
+                        });
+                    } else {
+                        showToast('Izin notifikasi belum diberikan', 'warning');
+                    }
+                }).catch(() => {
+                    showToast('Izin notifikasi diblokir oleh preview/browser ini', 'warning');
+                });
+            } catch (e) {
+                showToast('Notifikasi tidak dapat diakses di halaman ini', 'warning');
+            }
+        }
+
+        function sendTestPushNotification() {
+            if (!('Notification' in window)) {
+                showToast('Browser tidak mendukung Push Notification', 'warning');
+                return;
+            }
+            if (Notification.permission !== 'granted') {
+                requestBrowserNotification();
+                return;
+            }
+            showPushNotification('Tes Push Notif — Monitor Es Batu', {
+                body: 'Mantap! Notifikasi target panen freezer sudah siap digunakan.',
+                tag: 'monitor-es-batu-test',
+                requireInteraction: false
+            });
+            showToast('Push notifikasi tes dikirim!');
+        }
+
+        /* ==================== OVERDUE ALERT MODAL ==================== */
+        function checkTargetAlerts() {
+            const overdue = appState.freezers.filter(isFreezerOverdue);
+            if (overdue.length === 0) {
+                closeAlertModal();
+                return;
+            }
+
+            // Trigger Push Notification once per overdue freezer
+            if ('Notification' in window && Notification.permission === 'granted') {
+                overdue.forEach(f => {
+                    if (!notifiedBrowserIds.has(f.id)) {
+                        notifiedBrowserIds.add(f.id);
+                        const elapsedMin = Math.round((Date.now() - f.startTime) / MIN_MS);
+                        showPushNotification(`⚠️ ${f.name} Siap Panen!`, {
+                            body: `Sudah beku ${formatDuration(elapsedMin)} (Target: ${getFreezerTargetHours(f)} jam).`,
+                            tag: `overdue-${f.id}`,
+                            requireInteraction: true
+                        });
+                    }
+                });
+            }
+
+            if (Date.now() < snoozeUntilTs) return;
+
+            const listEl = document.getElementById('alert-modal-list');
+            listEl.innerHTML = overdue.map(f => {
+                const elapsedMin = Math.round((Date.now() - f.startTime) / MIN_MS);
+                const targetH = getFreezerTargetHours(f);
+                return `
+                    <div class="p-3 rounded-2xl bg-white border border-rose-200 flex items-center justify-between gap-3 shadow-sm">
+                        <div>
+                            <div class="font-extrabold text-slate-900 text-sm">${f.name}</div>
+                            <div class="text-xs text-rose-600 font-semibold">Beku: ${formatDuration(elapsedMin)} / Target: ${targetH} jam</div>
+                        </div>
+                        <button type="button" onclick="markReady(${f.id}); checkTargetAlerts();" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shrink-0">
+                            Tandai Siap Panen
+                        </button>
+                    </div>
+                `;
+            }).join('');
+
+            const overlay = document.getElementById('alert-modal-overlay');
+            if (overlay.classList.contains('hidden')) {
+                overlay.classList.remove('hidden');
+                playAlarmBeep();
+            }
+            lucide.createIcons();
+        }
+
+        function snoozeAlerts(minutes) {
+            snoozeUntilTs = Date.now() + minutes * MIN_MS;
+            closeAlertModal();
+            showToast(`Pengingat ditunda ${minutes} menit`);
+        }
+
+        function closeAlertModal() {
+            document.getElementById('alert-modal-overlay').classList.add('hidden');
+        }
+
+        /* ==================== ACTIONS ==================== */
+        function startFreezing(id) {
+            const f = appState.freezers.find(x => x.id === id);
+            if (!f) return;
+            f.status = 'Proses Beku';
+            f.startTime = Date.now();
+            f.readyTime = null;
+            notifiedBrowserIds.delete(f.id);
+            saveState();
+            renderAll();
+            showToast(`${f.name} mulai proses beku`);
+        }
+
+        function markReady(id) {
+            const f = appState.freezers.find(x => x.id === id);
+            if (!f) return;
+            const now = Date.now();
+            const startTs = f.startTime || (now - 6 * HOUR_MS);
+            const durMin = Math.max(1, Math.round((now - startTs) / MIN_MS));
+            appState.logs.unshift({
+                id: 'log_' + now,
+                freezerId: f.id,
+                freezerName: f.name,
+                startTime: startTs,
+                endTime: now,
+                durationMin: durMin,
+                weightKg: f.capacityKg,
+                note: f.note || (durMin > getAnomalyLimitMinutes() ? 'Anomali: lebih lambat' : 'Normal')
+            });
+            f.status = 'Siap Panen';
+            f.readyTime = now;
+            notifiedBrowserIds.delete(f.id);
+            saveState();
+            renderAll();
+            showToast(`${f.name} siap panen! Durasi: ${formatDuration(durMin)}`);
+        }
+
+        function harvestFreezer(id) {
+            const f = appState.freezers.find(x => x.id === id);
+            if (!f) return;
+            const addedStock = Number(f.capacityKg || 0);
+            f.status = 'Kosong';
+            f.startTime = null;
+            f.readyTime = null;
+            notifiedBrowserIds.delete(f.id);
+            saveState();
+            renderAll();
+            showToast(`${f.name} selesai dipanen (+${addedStock} stok)`);
+            syncHarvestToSupabase(addedStock, f.name);
+        }
+
+        async function syncHarvestToSupabase(addedStock, freezerName) {
+            const url = (appState.settings.supabaseUrl || 'https://gwbyhtaozqrllvtfyxac.supabase.co').replace(/\/+$/, '');
+            const key = appState.settings.supabaseAnonKey || 'sb_publishable_toZPMu2WzSrfagycyCw37Q_-6MlgU7s';
+            const storeId = appState.settings.supabaseStoreId || 'toko-setia';
+            const productName = (appState.settings.supabaseProductName || 'Es Batu').trim();
+
+            if (!url || !key || addedStock <= 0) return;
+
+            try {
+                const headers = {
+                    'apikey': key,
+                    'Authorization': `Bearer ${key}`,
+                    'Content-Type': 'application/json'
+                };
+
+                // 1. Ambil JSON data dari tabel pos_store Toko Setia
+                const getUrl = `${url}/rest/v1/pos_store?id=eq.${encodeURIComponent(storeId)}&select=data`;
+                const resGet = await fetch(getUrl, { headers });
+                if (!resGet.ok) throw new Error(`HTTP ${resGet.status} saat membaca pos_store`);
+
+                const rows = await resGet.json();
+                if (!Array.isArray(rows) || rows.length === 0 || !rows[0].data) {
+                    showToast(`Data toko "${storeId}" tidak ditemukan di pos_store`, 'warning');
+                    return;
+                }
+
+                const storeData = rows[0].data;
+                if (!Array.isArray(storeData.products)) {
+                    throw new Error('Struktur data.products tidak ditemukan di Toko Setia');
+                }
+
+                // 2. Cari barang Es Batu di dalam storeData.products
+                const needle = productName.toLowerCase();
+                const prod = storeData.products.find(p => (p.name || '').toLowerCase().includes(needle));
+                if (!prod) {
+                    showToast(`Barang "${productName}" tidak ditemukan di Master Barang Toko Setia`, 'warning');
+                    return;
+                }
+
+                const beforeStock = Number(prod.stock || 0);
+                const afterStock = beforeStock + addedStock;
+                prod.stock = afterStock;
+
+                // 3. Catat ke Log Mutasi Barang (stockLogs) Toko Setia
+                if (!Array.isArray(storeData.stockLogs)) storeData.stockLogs = [];
+                storeData.stockLogs.unshift({
+                    id: 'LOG-' + Date.now().toString().slice(-5),
+                    date: new Date().toISOString(),
+                    productId: prod.id,
+                    productName: prod.name,
+                    category: prod.category || 'Umum',
+                    type: 'in',
+                    qtyChange: addedStock,
+                    beforeStock,
+                    afterStock,
+                    actor: 'Monitor Freezer',
+                    note: `Panen otomatis dari ${freezerName}`
+                });
+
+                // 4. Simpan kembali ke pos_store
+                const patchUrl = `${url}/rest/v1/pos_store?id=eq.${encodeURIComponent(storeId)}`;
+                const resPatch = await fetch(patchUrl, {
+                    method: 'PATCH',
+                    headers: { ...headers, 'Prefer': 'return=minimal' },
+                    body: JSON.stringify({
+                        data: storeData,
+                        updated_at: new Date().toISOString()
+                    })
+                });
+
+                if (!resPatch.ok) throw new Error(`HTTP ${resPatch.status} saat menyimpan stok`);
+                showToast(`Stok "${prod.name}" di Toko Setia bertambah: ${beforeStock} → ${afterStock}`);
+            } catch (err) {
+                console.warn('Supabase sync error:', err);
+                showToast(`Sync Toko Setia gagal (${freezerName}): ${err.message}`, 'error');
+            }
+        }
+
+        function openFreezerModal(id) {
+            const f = appState.freezers.find(x => x.id === id);
+            if (!f) return;
+            const avgMin = getFreezerAvgMinutes(f.id);
+            const targetH = getFreezerTargetHours(f);
+
+            document.getElementById('modal-title').textContent = `Pengaturan ${f.name}`;
+            document.getElementById('modal-body').innerHTML = `
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between text-xs">
+                    <div>
+                        <span class="text-slate-500">Status:</span>
+                        <span class="font-bold text-slate-900 ml-1">${f.status}</span>
+                    </div>
+                    <div>
+                        <span class="text-slate-500">Rata-rata:</span>
+                        <span class="font-bold text-sky-700 ml-1">${avgMin ? formatDuration(avgMin) : '-'}</span>
+                    </div>
+                </div>
+                <form onsubmit="saveFreezerDetail(event, ${f.id})" class="space-y-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Ubah Status Manual</label>
+                        <select id="edit-f-status" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
+                            <option value="Kosong" ${f.status === 'Kosong' ? 'selected' : ''}>Kosong</option>
+                            <option value="Proses Beku" ${f.status === 'Proses Beku' ? 'selected' : ''}>Proses Beku</option>
+                            <option value="Siap Panen" ${f.status === 'Siap Panen' ? 'selected' : ''}>Siap Panen</option>
+                            <option value="Maintenance" ${f.status === 'Maintenance' ? 'selected' : ''}>Maintenance</option>
+                        </select>
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1">Kapasitas (stok)</label>
+                            <input id="edit-f-cap" type="number" min="1" required value="${f.capacityKg}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1">Target Maks (Jam)</label>
+                            <input id="edit-f-target" type="number" step="0.5" min="1" placeholder="Global (${appState.settings.globalTargetHours}j)" value="${f.customTargetHours || ''}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Catatan Unit / Perbaikan</label>
+                        <input id="edit-f-note" value="${f.note || ''}" placeholder="Contoh: Kondensor sudah dibersihkan" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
+                    </div>
+                    <p class="text-[11px] text-slate-400">Target efektif saat ini: <b>${targetH} jam</b></p>
+                    <div class="pt-2 flex justify-end gap-2">
+                        <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">Batal</button>
+                        <button type="submit" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold">Simpan Perubahan</button>
+                    </div>
+                </form>
+            `;
+            document.getElementById('modal-overlay').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function saveFreezerDetail(e, id) {
+            e.preventDefault();
+            const f = appState.freezers.find(x => x.id === id);
+            if (!f) return;
+            const newStatus = document.getElementById('edit-f-status').value;
+            if (newStatus === 'Proses Beku' && f.status !== 'Proses Beku') {
+                f.startTime = Date.now();
+                f.readyTime = null;
+            }
+            if (newStatus === 'Kosong') {
+                f.startTime = null;
+                f.readyTime = null;
+            }
+            f.status = newStatus;
+            f.capacityKg = Number(document.getElementById('edit-f-cap').value) || 75;
+            const customVal = document.getElementById('edit-f-target').value;
+            f.customTargetHours = customVal ? Number(customVal) : null;
+            f.note = document.getElementById('edit-f-note').value.trim();
+            saveState();
+            closeModal();
+            renderAll();
+            showToast(`${f.name} berhasil diperbarui`);
+        }
+
+        function closeModal() {
+            document.getElementById('modal-overlay').classList.add('hidden');
+        }
+
+        /* ==================== RENDERING ==================== */
+        function switchTab(tab) {
+            activeTab = tab;
+            renderAll();
+        }
+
+        function setFilter(filter) {
+            activeFilter = filter;
+            renderAll();
+        }
+
+        function renderAll() {
+            // Update Tab Styles
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                const isActive = btn.getAttribute('data-tab') === activeTab;
+                btn.className = `tab-btn px-4 py-2.5 text-xs sm:text-sm font-semibold border-b-2 transition whitespace-nowrap flex items-center gap-1.5 ${
+                    isActive ? 'border-sky-400 text-sky-400' : 'border-transparent text-slate-400 hover:text-white'
+                }`;
+            });
+
+            const main = document.getElementById('main-content');
+            if (activeTab === 'monitor') main.innerHTML = renderMonitorView();
+            else if (activeTab === 'analytics') main.innerHTML = renderAnalyticsView();
+            else if (activeTab === 'settings') main.innerHTML = renderSettingsView();
+
+            lucide.createIcons();
+            tickTimers();
+        }
+
+        function renderMonitorView() {
+            const globalAvg = getGlobalAvgMinutes();
+            const anomalyLimit = getAnomalyLimitMinutes();
+            const counts = {
+                all: appState.freezers.length,
+                'Kosong': appState.freezers.filter(f => f.status === 'Kosong').length,
+                'Proses Beku': appState.freezers.filter(f => f.status === 'Proses Beku').length,
+                'Siap Panen': appState.freezers.filter(f => f.status === 'Siap Panen').length,
+                'Maintenance': appState.freezers.filter(f => f.status === 'Maintenance').length,
+                'Anomali': appState.freezers.filter(isFreezerAnomalous).length
+            };
+
+            const filtered = appState.freezers.filter(f => {
+                if (activeFilter === 'all') return true;
+                if (activeFilter === 'Anomali') return isFreezerAnomalous(f);
+                return f.status === activeFilter;
+            });
+
+            const filterButtons = [
+                { key: 'all', label: `Semua (${counts.all})` },
+                { key: 'Proses Beku', label: `Proses Beku (${counts['Proses Beku']})` },
+                { key: 'Siap Panen', label: `Siap Panen (${counts['Siap Panen']})` },
+                { key: 'Kosong', label: `Kosong (${counts['Kosong']})` },
+                { key: 'Maintenance', label: `Maintenance (${counts['Maintenance']})` },
+                { key: 'Anomali', label: `⚠️ Anomali (${counts['Anomali']})` }
+            ];
+
+            return `
+                <!-- KPI Summary -->
+                <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+                        <div class="text-xs font-medium text-slate-500">Rata-rata Waktu Beku</div>
+                        <div class="text-xl font-extrabold text-slate-900 mt-1">${formatDuration(globalAvg)}</div>
+                        <div class="text-[11px] text-slate-400 mt-0.5">Batas anomali: &gt; ${formatDuration(anomalyLimit)}</div>
+                    </div>
+                    <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+                        <div class="text-xs font-medium text-slate-500">Sedang Proses Beku</div>
+                        <div class="text-xl font-extrabold text-sky-600 mt-1">${counts['Proses Beku']} Unit</div>
+                        <div class="text-[11px] text-slate-400 mt-0.5">Target global: ${appState.settings.globalTargetHours} jam</div>
+                    </div>
+                    <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+                        <div class="text-xs font-medium text-slate-500">Siap Panen</div>
+                        <div class="text-xl font-extrabold text-emerald-600 mt-1">${counts['Siap Panen']} Unit</div>
+                        <div class="text-[11px] text-slate-400 mt-0.5">Siap dipindah ke stok</div>
+                    </div>
+                    <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+                        <div class="text-xs font-medium text-slate-500">Anomali Terdeteksi</div>
+                        <div class="text-xl font-extrabold ${counts['Anomali'] > 0 ? 'text-rose-600' : 'text-slate-900'} mt-1">${counts['Anomali']} Unit</div>
+                        <div class="text-[11px] text-slate-400 mt-0.5">Toleransi +${appState.settings.anomalyThresholdPct}% dari rata-rata</div>
+                    </div>
+                </div>
+
+                <!-- Filter Bar -->
+                <div class="flex flex-wrap gap-2">
+                    ${filterButtons.map(b => `
+                        <button type="button" onclick="setFilter('${b.key}')" class="px-3 py-1.5 rounded-xl text-xs font-bold transition border ${
+                            activeFilter === b.key
+                                ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
+                                : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                        }">${b.label}</button>
+                    `).join('')}
+                </div>
+
+                <!-- Freezer Grid -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                    ${filtered.map(f => {
+                        const anom = isFreezerAnomalous(f);
+                        const overdue = isFreezerOverdue(f);
+                        const avgMin = getFreezerAvgMinutes(f.id);
+                        const targetH = getFreezerTargetHours(f);
+
+                        const badgeStyles = {
+                            'Kosong': 'bg-slate-100 text-slate-600',
+                            'Proses Beku': 'bg-sky-100 text-sky-700',
+                            'Siap Panen': 'bg-emerald-100 text-emerald-700',
+                            'Maintenance': 'bg-amber-100 text-amber-800'
+                        };
+
+                        return `
+                            <div class="bg-white rounded-2xl border p-4 flex flex-col justify-between gap-3 shadow-sm transition ${
+                                anom || overdue ? 'border-rose-400 animate-anomaly' : 'border-slate-200 hover:border-slate-300'
+                            }">
+                                <div>
+                                    <div class="flex items-start justify-between gap-2">
+                                        <div>
+                                            <div class="flex items-center gap-1.5">
+                                                <span class="font-extrabold text-base text-slate-900">${f.name}</span>
+                                                ${anom ? `<span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[10px] font-extrabold">ANOMALI</span>` : ''}
+                                            </div>
+                                            <div class="text-[11px] text-slate-400">Kapasitas ${f.capacityKg} stok • Target ${targetH}j</div>
+                                        </div>
+                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${badgeStyles[f.status]}">${f.status}</span>
+                                    </div>
+
+                                    ${f.status === 'Proses Beku' && f.startTime ? `
+                                        <div class="mt-3 p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1.5">
+                                            <div class="flex items-center justify-between text-xs">
+                                                <span class="text-slate-500 font-medium">Durasi Beku</span>
+                                                <span class="font-mono font-extrabold ${overdue ? 'text-rose-600' : 'text-sky-700'}" data-timer-id="${f.id}">00:00:00</span>
+                                            </div>
+                                            <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+                                                <div class="h-full rounded-full transition-all ${overdue ? 'bg-rose-500' : 'bg-sky-500'}" data-progress-id="${f.id}" style="width: 0%"></div>
+                                            </div>
+                                            <div class="text-[10px] font-semibold ${overdue ? 'text-rose-600' : 'text-slate-500'}" data-remain-id="${f.id}">Menghitung...</div>
+                                        </div>
+                                    ` : ''}
+
+                                    <div class="mt-2.5 flex items-center justify-between text-[11px] text-slate-500">
+                                        <span>Rata-rata unit:</span>
+                                        <span class="font-bold ${avgMin && avgMin > anomalyLimit ? 'text-rose-600' : 'text-slate-700'}">${avgMin ? formatDuration(avgMin) : 'Belum ada data'}</span>
+                                    </div>
+                                    ${f.note ? `<div class="mt-1.5 text-[11px] text-amber-700 bg-amber-50 px-2 py-1 rounded-lg truncate" title="${f.note}">${f.note}</div>` : ''}
+                                </div>
+
+                                <div class="flex items-center gap-1.5 pt-1 border-t border-slate-100">
+                                    ${f.status === 'Kosong' ? `
+                                        <button type="button" onclick="startFreezing(${f.id})" class="flex-1 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold transition">Mulai Beku</button>
+                                    ` : f.status === 'Proses Beku' ? `
+                                        <button type="button" onclick="markReady(${f.id})" class="flex-1 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition">Siap Panen</button>
+                                    ` : f.status === 'Siap Panen' ? `
+                                        <button type="button" onclick="harvestFreezer(${f.id})" class="flex-1 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition">Panen (Kosong)</button>
+                                    ` : `
+                                        <button type="button" onclick="openFreezerModal(${f.id})" class="flex-1 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-bold transition">Selesai Perbaikan</button>
+                                    `}
+                                    <button type="button" onclick="openFreezerModal(${f.id})" class="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600" title="Detail / Edit">
+                                        <i data-lucide="sliders-horizontal" class="w-4 h-4"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        `;
+                    }).join('')}
+                </div>
+            `;
+        }
+
+        function renderAnalyticsView() {
+            const globalAvg = getGlobalAvgMinutes();
+            const anomalyLimit = getAnomalyLimitMinutes();
+            const totalCycles = appState.logs.length;
+            const totalProducedStock = appState.logs.reduce((acc, l) => acc + Number(l.weightKg || 0), 0);
+
+            const ranking = appState.freezers.map(f => {
+                const fLogs = appState.logs.filter(l => l.freezerId === f.id);
+                const avgMin = fLogs.length
+                    ? Math.round(fLogs.reduce((acc, l) => acc + l.durationMin, 0) / fLogs.length)
+                    : 0;
+                return {
+                    id: f.id,
+                    name: f.name,
+                    avgMin,
+                    count: fLogs.length,
+                    diffMin: avgMin ? avgMin - globalAvg : 0
+                };
+            }).sort((a, b) => b.avgMin - a.avgMin);
+
+            const activeRanking = ranking.filter(r => r.count > 0);
+            const slowestUnit = activeRanking.length ? activeRanking[0] : null;
+            const fastestUnit = activeRanking.length ? activeRanking[activeRanking.length - 1] : null;
+
+            const q = analyticsSearchQuery.trim().toLowerCase();
+            const filteredLogs = appState.logs.filter(l => {
+                const matchUnit = analyticsUnitFilter === 'all' || String(l.freezerId) === String(analyticsUnitFilter);
+                const matchQ = !q ||
+                    String(l.freezerName || '').toLowerCase().includes(q) ||
+                    String(l.note || '').toLowerCase().includes(q);
+                return matchUnit && matchQ;
+            });
+
+            return `
+                <!-- Summary KPI Cards -->
+                <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-medium text-slate-500">Total Siklus Panen</span>
+                            <div class="w-7 h-7 rounded-lg bg-sky-50 text-sky-600 flex items-center justify-center"><i data-lucide="repeat" class="w-4 h-4"></i></div>
+                        </div>
+                        <div class="text-xl font-extrabold text-slate-900 mt-1.5">${totalCycles} Siklus</div>
+                        <div class="text-[11px] text-slate-400 mt-0.5">${appState.freezers.length} unit terdaftar</div>
+                    </div>
+
+                    <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-medium text-slate-500">Total Produksi</span>
+                            <div class="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center"><i data-lucide="package-check" class="w-4 h-4"></i></div>
+                        </div>
+                        <div class="text-xl font-extrabold text-emerald-700 mt-1.5">${totalProducedStock} stok</div>
+                        <div class="text-[11px] text-slate-400 mt-0.5">Akumulasi semua siklus</div>
+                    </div>
+
+                    <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-medium text-slate-500">Rata-rata Global</span>
+                            <div class="w-7 h-7 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center"><i data-lucide="timer" class="w-4 h-4"></i></div>
+                        </div>
+                        <div class="text-xl font-extrabold text-slate-900 mt-1.5">${totalCycles ? formatDuration(globalAvg) : '-'}</div>
+                        <div class="text-[11px] text-slate-400 mt-0.5">Batas anomali &gt; ${formatDuration(anomalyLimit)}</div>
+                    </div>
+
+                    <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-medium text-slate-500">Tercepat / Terlambat</span>
+                            <div class="w-7 h-7 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center"><i data-lucide="activity" class="w-4 h-4"></i></div>
+                        </div>
+                        <div class="text-xs font-bold text-slate-800 mt-2 space-y-0.5">
+                            <div class="flex items-center justify-between">
+                                <span class="text-emerald-600">⚡ Tercepat</span>
+                                <span>${fastestUnit ? `${fastestUnit.name} (${formatDuration(fastestUnit.avgMin)})` : '-'}</span>
+                            </div>
+                            <div class="flex items-center justify-between">
+                                <span class="text-rose-600">🐢 Terlambat</span>
+                                <span>${slowestUnit ? `${slowestUnit.name} (${formatDuration(slowestUnit.avgMin)})` : '-'}</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Ranking Card -->
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h2 class="font-bold text-slate-900 text-base">Peringkat Performa Waktu Beku Per Unit</h2>
+                            <p class="text-xs text-slate-500">Diurutkan dari yang paling lambat • Batas anomali: <b>&gt; ${formatDuration(anomalyLimit)}</b></p>
+                        </div>
+                        <div class="flex items-center gap-2 text-[11px] font-semibold">
+                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-50 text-sky-700"><span class="w-2 h-2 rounded-full bg-sky-500"></span> Normal</span>
+                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-50 text-rose-700"><span class="w-2 h-2 rounded-full bg-rose-500"></span> Anomali</span>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-3">
+                        ${ranking.map(r => {
+                            const pct = r.avgMin ? Math.min(100, Math.round((r.avgMin / Math.max(anomalyLimit * 1.2, 1)) * 100)) : 0;
+                            const isSlow = r.avgMin > anomalyLimit;
+                            const diffLabel = r.avgMin && totalCycles
+                                ? (r.diffMin > 0 ? `+${formatDuration(r.diffMin)}` : r.diffMin < 0 ? `-${formatDuration(Math.abs(r.diffMin))}` : 'Sama')
+                                : '';
+                            return `
+                                <div class="space-y-1">
+                                    <div class="flex items-center justify-between text-xs gap-2">
+                                        <div class="flex items-center gap-2 min-w-0">
+                                            <span class="font-extrabold text-slate-900">${r.name}</span>
+                                            <span class="text-[10px] text-slate-400 font-medium">${r.count} siklus</span>
+                                            ${isSlow ? `<span class="px-1.5 py-0.2 rounded bg-rose-100 text-rose-700 text-[9px] font-extrabold">ANOMALI</span>` : ''}
+                                        </div>
+                                        <div class="flex items-center gap-1.5 shrink-0">
+                                            ${diffLabel ? `<span class="text-[10px] font-semibold ${r.diffMin > 0 ? 'text-rose-500' : 'text-emerald-600'}">(${diffLabel})</span>` : ''}
+                                            <span class="font-bold ${isSlow ? 'text-rose-600' : r.avgMin ? 'text-slate-800' : 'text-slate-400'}">${r.avgMin ? formatDuration(r.avgMin) : 'Belum ada data'}</span>
+                                        </div>
+                                    </div>
+                                    <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                                        <div class="h-full rounded-full transition-all ${isSlow ? 'bg-rose-500' : r.avgMin ? 'bg-sky-500' : 'bg-slate-200'}" style="width:${pct}%"></div>
+                                    </div>
+                                </div>
+                            `;
+                        }).join('')}
+                    </div>
+                </div>
+
+                <!-- Cycle History Table -->
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                    <div class="px-5 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <h3 class="font-bold text-slate-900 text-sm">Riwayat Siklus Pembekuan</h3>
+                            <p class="text-[11px] text-slate-400">Menampilkan ${filteredLogs.length} dari ${appState.logs.length} siklus</p>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <input type="text" placeholder="Cari unit / catatan..." value="${analyticsSearchQuery.replace(/"/g, '&quot;')}" oninput="analyticsSearchQuery=this.value; renderAll();" class="px-3 py-1.5 rounded-xl border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-sky-500 w-40 sm:w-48">
+                            <select onchange="analyticsUnitFilter=this.value; renderAll();" class="px-2.5 py-1.5 rounded-xl border border-slate-300 text-xs font-semibold bg-white">
+                                <option value="all" ${analyticsUnitFilter === 'all' ? 'selected' : ''}>Semua Unit</option>
+                                ${appState.freezers.map(f => `<option value="${f.id}" ${String(analyticsUnitFilter) === String(f.id) ? 'selected' : ''}>${f.name}</option>`).join('')}
+                            </select>
+                            <button type="button" onclick="exportLogsCSV()" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1">
+                                <i data-lucide="download" class="w-3.5 h-3.5"></i> CSV
+                            </button>
+                        </div>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-xs sm:text-sm">
+                            <thead class="bg-slate-50 border-b border-slate-200 text-[11px] uppercase text-slate-500">
+                                <tr>
+                                    <th class="px-4 py-2.5">Unit</th>
+                                    <th class="px-4 py-2.5">Mulai Beku</th>
+                                    <th class="px-4 py-2.5">Siap Panen</th>
+                                    <th class="px-4 py-2.5 text-center">Kapasitas</th>
+                                    <th class="px-4 py-2.5 text-right">Durasi</th>
+                                    <th class="px-4 py-2.5">Status / Catatan</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                                ${filteredLogs.length === 0 ? `
+                                    <tr>
+                                        <td colspan="6" class="px-4 py-10 text-center text-slate-400">
+                                            <div class="flex flex-col items-center gap-1.5">
+                                                <i data-lucide="inbox" class="w-7 h-7 text-slate-300"></i>
+                                                <span class="text-xs font-semibold">${appState.logs.length === 0 ? 'Belum ada riwayat siklus pembekuan' : 'Tidak ada riwayat yang cocok dengan filter'}</span>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                ` : filteredLogs.slice(0, 60).map(l => {
+                                    const isSlow = l.durationMin > anomalyLimit;
+                                    return `
+                                        <tr class="hover:bg-slate-50">
+                                            <td class="px-4 py-2.5 font-bold text-slate-900">${l.freezerName}</td>
+                                            <td class="px-4 py-2.5 text-slate-500 whitespace-nowrap">${formatDateTime(l.startTime)}</td>
+                                            <td class="px-4 py-2.5 text-slate-500 whitespace-nowrap">${formatDateTime(l.endTime)}</td>
+                                            <td class="px-4 py-2.5 text-center font-semibold text-slate-700">${l.weightKg} stok</td>
+                                            <td class="px-4 py-2.5 text-right font-extrabold ${isSlow ? 'text-rose-600' : 'text-emerald-700'}">${formatDuration(l.durationMin)}</td>
+                                            <td class="px-4 py-2.5">
+                                                <div class="flex items-center gap-1.5">
+                                                    <span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${isSlow ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'}">${isSlow ? 'Anomali' : 'Normal'}</span>
+                                                    <span class="text-slate-500 text-xs truncate max-w-[180px]" title="${l.note || '-'}">${l.note || '-'}</span>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    `;
+                                }).join('')}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderSettingsView() {
+            const notifStatus = ('Notification' in window) ? Notification.permission : 'tidak didukung';
+            return `
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                    <form onsubmit="saveGlobalSettings(event)" class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
+                        <h2 class="font-bold text-slate-900 text-base">Pengaturan Produksi & Anomali</h2>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1">Jumlah Unit Freezer</label>
+                            <input id="set-unit-count" type="number" min="1" max="100" required value="${appState.settings.unitCount}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
+                            <p class="text-[11px] text-slate-400 mt-0.5">Menambah/mengurangi unit tanpa menghapus riwayat yang sudah ada.</p>
+                        </div>
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 mb-1">Target Maks Global (Jam)</label>
+                                <input id="set-target-h" type="number" step="0.5" min="1" required value="${appState.settings.globalTargetHours}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 mb-1">Batas Anomali (%)</label>
+                                <input id="set-anomaly-pct" type="number" min="5" max="100" required value="${appState.settings.anomalyThresholdPct}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
+                            </div>
+                        </div>
+                        <div class="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200">
+                            <div>
+                                <div class="text-xs font-bold text-slate-800">Suara Alarm Pop-up</div>
+                                <div class="text-[11px] text-slate-500">Bunyikan beep saat freezer melewati target</div>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <button type="button" onclick="testAlarmSound()" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 text-xs font-semibold">Test Alarm</button>
+                                <input id="set-alarm-sound" type="checkbox" ${appState.settings.alarmSound ? 'checked' : ''} class="w-4 h-4 accent-sky-600">
+                            </div>
+                        </div>
+                        <button type="submit" class="w-full py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-bold transition">Simpan Pengaturan</button>
+                    </form>
+
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4 h-fit">
+                        <h2 class="font-bold text-slate-900 text-base">Notifikasi & Data</h2>
+                        <div class="p-3.5 rounded-xl bg-amber-50 border border-amber-200 flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                                <div class="text-xs font-bold text-amber-900">Push Notification (HP / Desktop)</div>
+                                <div class="text-[11px] text-amber-700">Status izin: <span class="font-bold uppercase">${notifStatus}</span></div>
+                            </div>
+                            <div class="flex items-center gap-1.5">
+                                <button type="button" onclick="sendTestPushNotification()" class="px-2.5 py-1.5 rounded-lg bg-white border border-amber-300 text-amber-800 text-xs font-semibold hover:bg-amber-100">Test Push</button>
+                                <button type="button" onclick="requestBrowserNotification()" class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold">Aktifkan</button>
+                            </div>
+                        </div>
+
+                        <!-- Integrasi Supabase Manual -->
+                        <form onsubmit="saveSupabaseConfig(event)" class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+                            <div class="flex items-center justify-between">
+                                <div class="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                                    <i data-lucide="database" class="w-3.5 h-3.5 text-emerald-600"></i>
+                                    Koneksi Supabase (Toko Setia — pos_store)
+                                </div>
+                                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${appState.settings.supabaseUrl && appState.settings.supabaseAnonKey ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'}">
+                                    ${appState.settings.supabaseUrl && appState.settings.supabaseAnonKey ? 'Tersimpan' : 'Belum Diisi'}
+                                </span>
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">Supabase URL</label>
+                                <input id="sb-url" type="url" placeholder="https://gwbyhtaozqrllvtfyxac.supabase.co" value="${appState.settings.supabaseUrl || 'https://gwbyhtaozqrllvtfyxac.supabase.co'}" class="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">Anon / Publishable Key</label>
+                                <input id="sb-key" type="password" placeholder="sb_publishable_..." value="${appState.settings.supabaseAnonKey || 'sb_publishable_toZPMu2WzSrfagycyCw37Q_-6MlgU7s'}" class="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-mono">
+                            </div>
+                            <div class="grid grid-cols-2 gap-2">
+                                <div>
+                                    <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">ID Toko (pos_store)</label>
+                                    <input id="sb-store-id" type="text" placeholder="toko-setia" value="${appState.settings.supabaseStoreId || 'toko-setia'}" class="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs">
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">Nama Barang Es Batu</label>
+                                    <input id="sb-product" type="text" placeholder="Contoh: Es Batu" value="${appState.settings.supabaseProductName || 'Es Batu'}" class="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs">
+                                </div>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2 pt-1">
+                                <button type="submit" class="flex-1 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition">Simpan Koneksi</button>
+                                <button type="button" onclick="testSupabaseConnection()" class="px-3 py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-semibold transition">Tes Koneksi</button>
+                            </div>
+                        </form>
+
+                        <div class="flex flex-wrap gap-2 pt-2 border-t border-slate-100">
+                            <button type="button" onclick="exportLogsCSV()" class="px-3.5 py-2 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold">Export Riwayat CSV</button>
+                            <button type="button" onclick="resetDemoData()" class="px-3.5 py-2 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold">Kosongkan Semua Data</button>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function saveSupabaseConfig(e) {
+            e.preventDefault();
+            appState.settings.supabaseUrl = document.getElementById('sb-url').value.trim();
+            appState.settings.supabaseAnonKey = document.getElementById('sb-key').value.trim();
+            appState.settings.supabaseStoreId = document.getElementById('sb-store-id').value.trim() || 'toko-setia';
+            appState.settings.supabaseProductName = document.getElementById('sb-product').value.trim() || 'Es Batu';
+            saveState();
+            renderAll();
+            showToast('Koneksi Supabase Toko Setia berhasil disimpan!');
+        }
+
+        function clearSupabaseConfig() {
+            appState.settings.supabaseUrl = '';
+            appState.settings.supabaseAnonKey = '';
+            saveState();
+            renderAll();
+            showToast('Koneksi Supabase dihapus', 'warning');
+        }
+
+        async function testSupabaseConnection() {
+            const url = (document.getElementById('sb-url')?.value || appState.settings.supabaseUrl || 'https://gwbyhtaozqrllvtfyxac.supabase.co').trim().replace(/\/+$/, '');
+            const key = (document.getElementById('sb-key')?.value || appState.settings.supabaseAnonKey || 'sb_publishable_toZPMu2WzSrfagycyCw37Q_-6MlgU7s').trim();
+            const storeId = (document.getElementById('sb-store-id')?.value || appState.settings.supabaseStoreId || 'toko-setia').trim();
+            const productName = (document.getElementById('sb-product')?.value || appState.settings.supabaseProductName || 'Es Batu').trim();
+
+            if (!url || !key) {
+                showToast('Isi Supabase URL dan Key terlebih dahulu!', 'warning');
+                return;
+            }
+            try {
+                const headers = { 'apikey': key, 'Authorization': `Bearer ${key}` };
+                const getUrl = `${url}/rest/v1/pos_store?id=eq.${encodeURIComponent(storeId)}&select=data`;
+                const res = await fetch(getUrl, { headers });
+                if (!res.ok) throw new Error(`HTTP ${res.status} — cek URL atau Key`);
+                const rows = await res.json();
+                if (!Array.isArray(rows) || !rows.length || !rows[0].data) {
+                    showToast(`Koneksi OK, tapi ID toko "${storeId}" tidak ditemukan di pos_store`, 'warning');
+                    return;
+                }
+                const products = rows[0].data.products || [];
+                const needle = productName.toLowerCase();
+                const prod = products.find(p => (p.name || '').toLowerCase().includes(needle));
+                if (!prod) {
+                    showToast(`Terhubung ke "${storeId}", tapi barang "${productName}" belum ada di Master Barang`, 'warning');
+                } else {
+                    showToast(`Terhubung! "${prod.name}" ditemukan (stok saat ini: ${prod.stock})`);
+                }
+            } catch (err) {
+                showToast(`Tes koneksi gagal: ${err.message}`, 'error');
+            }
+        }
+
+        function saveGlobalSettings(e) {
+            e.preventDefault();
+            const newCount = Number(document.getElementById('set-unit-count').value) || 20;
+            appState.settings.unitCount = newCount;
+            appState.settings.globalTargetHours = Number(document.getElementById('set-target-h').value) || 8;
+            appState.settings.anomalyThresholdPct = Number(document.getElementById('set-anomaly-pct').value) || 20;
+            appState.settings.alarmSound = document.getElementById('set-alarm-sound').checked;
+
+            if (newCount > appState.freezers.length) {
+                for (let i = appState.freezers.length + 1; i <= newCount; i++) {
+                    appState.freezers.push({
+                        id: i,
+                        name: `F-${String(i).padStart(2, '0')}`,
+                        status: 'Kosong',
+                        capacityKg: 75,
+                        customTargetHours: null,
+                        startTime: null,
+                        readyTime: null,
+                        note: ''
+                    });
+                }
+            } else if (newCount < appState.freezers.length) {
+                appState.freezers = appState.freezers.slice(0, newCount);
+            }
+
+            saveState();
+            renderAll();
+            checkTargetAlerts();
+            showToast('Pengaturan berhasil disimpan!');
+        }
+
+        function exportLogsCSV() {
+            const header = ['Unit', 'Mulai', 'Siap Panen', 'Durasi (Menit)', 'Kapasitas (stok)', 'Catatan'];
+            const rows = appState.logs.map(l => [
+                l.freezerName,
+                new Date(l.startTime).toISOString(),
+                new Date(l.endTime).toISOString(),
+                l.durationMin,
+                l.weightKg,
+                `"${String(l.note || '').replace(/"/g, '""')}"`
+            ]);
+            const csv = [header.join(','), ...rows.map(r => r.join(','))].join('\n');
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `riwayat-freezer-${new Date().toISOString().slice(0, 10)}.csv`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            URL.revokeObjectURL(url);
+            showToast('File CSV berhasil diunduh!');
+        }
+
+        function resetDemoData() {
+            appState = createInitialState();
+            notifiedBrowserIds.clear();
+            snoozeUntilTs = 0;
+            saveState();
+            renderAll();
+            checkTargetAlerts();
+            showToast('Semua data freezer & riwayat berhasil dikosongkan');
+        }
+
+        /* ==================== LIVE TIMER TICK ==================== */
+        function tickTimers() {
+            const now = Date.now();
+            appState.freezers.forEach(f => {
+                if (f.status !== 'Proses Beku' || !f.startTime) return;
+                const elapsedMs = now - f.startTime;
+                const targetMs = getFreezerTargetHours(f) * HOUR_MS;
+                const pct = Math.min(100, Math.round((elapsedMs / targetMs) * 100));
+                const remainMs = targetMs - elapsedMs;
+
+                const timerEl = document.querySelector(`[data-timer-id="${f.id}"]`);
+                const progEl = document.querySelector(`[data-progress-id="${f.id}"]`);
+                const remainEl = document.querySelector(`[data-remain-id="${f.id}"]`);
+
+                if (timerEl) timerEl.textContent = formatClock(elapsedMs);
+                if (progEl) progEl.style.width = `${pct}%`;
+                if (remainEl) {
+                    if (remainMs <= 0) {
+                        remainEl.textContent = `Lewat target ${formatDuration(Math.abs(remainMs) / MIN_MS)} — Segera panen!`;
+                    } else {
+                        remainEl.textContent = `Sisa target: ${formatDuration(remainMs / MIN_MS)} (${pct}%)`;
+                    }
+                }
+            });
+        }
+
+        function showToast(msg, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const el = document.createElement('div');
+            const cls = type === 'error'
+                ? 'bg-rose-600 text-white'
+                : type === 'warning'
+                ? 'bg-amber-600 text-white'
+                : 'bg-slate-900 text-white';
+            el.className = `toast-enter pointer-events-auto px-4 py-2.5 rounded-xl shadow-xl text-xs font-semibold ${cls}`;
+            el.textContent = msg;
+            container.appendChild(el);
+            setTimeout(() => {
+                el.style.opacity = '0';
+                el.style.transition = 'opacity 0.25s ease';
+                setTimeout(() => el.remove(), 250);
+            }, 2600);
+        }
+
+        /* ==================== BOOT ==================== */
+        window.addEventListener('DOMContentLoaded', () => {
+            initPushServiceWorker();
+            renderAll();
+            updateNotifButtonUI();
+            checkTargetAlerts();
+            setInterval(tickTimers, 1000);
+            setInterval(checkTargetAlerts, 15000);
+        });
+    </script>
+</body>
+</html>
